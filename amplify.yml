@@ -1,0 +1,14 @@
+# O frontend publicado vive em web/. Sem este arquivo o Amplify serve a raiz do
+# repositorio, que agora contem o projeto .NET da Lambda.
+version: 1
+frontend:
+  phases:
+    build:
+      commands:
+        - echo "Site estatico — nenhum build necessario"
+  artifacts:
+    baseDirectory: web
+    files:
+      - '**/*'
+  cache:
+    paths: []

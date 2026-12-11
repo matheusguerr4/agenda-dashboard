@@ -1,0 +1,17 @@
+{
+  "Information": [
+    "Defaults do deploy da Lambda do painel de aniversariantes.",
+    "O recurso continua com o nome GraphProxy: renomear uma funcao na AWS exige",
+    "recriar o recurso e repontar a integracao do API Gateway. O assembly, sim,",
+    "foi renomeado para AgendaApi — por isso o handler abaixo mudou."
+  ],
+  "profile": "default",
+  "region": "us-east-2",
+  "configuration": "Release",
+  "framework": "net8.0",
+  "function-runtime": "dotnet8",
+  "function-memory-size": 512,
+  "function-timeout": 30,
+  "function-handler": "AgendaApi::AgendaApi.Function::FunctionHandler",
+  "function-name": "GraphProxy"
+}

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aniversariantes — Pessoas de Loja</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f0f2f5;
+      color: #1a1a2e;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    header { text-align: center; margin-bottom: 2.5rem; }
+
+    header h1 {
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: #1a1a2e;
+      letter-spacing: -0.5px;
+    }
+
+    header p {
+      font-size: 0.95rem;
+      color: #6b7280;
+      margin-top: 0.4rem;
+    }
+
+    /* Tela unica: um unico card agregador, centralizado. */
+    main { max-width: 560px; margin: 0 auto; }
+
+    .section {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.06);
+      overflow: hidden;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 1.2rem 1.5rem;
+      border-bottom: 1px solid #f3f4f6;
+    }
+
+    .section-header .icon { font-size: 1.4rem; }
+
+    .section-header h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #111827;
+    }
+
+    .section-header .badge {
+      margin-left: auto;
+      background: #f3f4f6;
+      color: #6b7280;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+    }
+
+    .card-list {
+      padding: 0.75rem 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .bday-card {
+      padding: 0.85rem 0.9rem;
+      background: #eff6ff;
+      border: 1px solid #93c5fd;
+      border-radius: 12px;
+    }
+
+    .bday-card .name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #1e3a8a;
+    }
+
+    /* --- Fase 2: cargo, loja, telefone e acoes de contato.
+           CSS mantido pronto; o card da fase 1 usa apenas .name. --- */
+    .bday-card .cargo {
+      font-size: 0.78rem;
+      color: #2563eb;
+      margin-top: 0.2rem;
+    }
+
+    .bday-card .lojas {
+      font-size: 0.75rem;
+      color: #3b82f6;
+      margin-top: 0.15rem;
+    }
+
+    .bday-card .numero {
+      font-size: 0.8rem;
+      color: #1f2937;
+      margin-top: 0.55rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bday-card .acoes {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-top: 0.45rem;
+    }
+
+    .bday-card .acoes a {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      text-decoration: none;
+    }
+
+    .bday-card .acoes a.tel-link {
+      background: #dbeafe;
+      color: #1d4ed8;
+      border: 1px solid #93c5fd;
+    }
+
+    .bday-card .acoes a.wa-link {
+      background: #dcfce7;
+      color: #16a34a;
+      border: 1px solid #86efac;
+    }
+
+    /* Estado vazio e o caso MAIS COMUM (~41% dos dias), nao um erro.
+       Tratado como informacao, com a mesma moldura dos demais estados. */
+    .state-msg {
+      padding: 1.75rem 1rem;
+      text-align: center;
+      font-size: 0.85rem;
+      color: #6b7280;
+    }
+
+    .state-msg.erro { color: #b91c1c; }
+
+    .state-msg.loading::before {
+      content: '';
+      display: block;
+      width: 28px;
+      height: 28px;
+      border: 3px solid #e5e7eb;
+      border-top-color: #6366f1;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      margin: 0 auto 0.7rem;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Aniversariantes</h1>
+    <p id="subtitulo">Carregando…</p>
+  </header>
+
+  <main>
+    <section class="section">
+      <div class="section-header">
+        <span class="icon">🎂</span>
+        <h2>Pessoas de Loja</h2>
+        <span class="badge" id="badge">—</span>
+      </div>
+      <div id="lista">
+        <div class="state-msg loading">Autenticando…</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://alcdn.msauth.net/browser/3.27.0/js/msal-browser.min.js"></script>
+  <script src="auth.js"></script>
+  <script>
+    const lista = document.getElementById('lista');
+    const badge = document.getElementById('badge');
+    const subtitulo = document.getElementById('subtitulo');
+
+    function escapar(texto) {
+      const div = document.createElement('div');
+      div.textContent = texto ?? '';
+      return div.innerHTML;
+    }
+
+    function formatarDataLonga(iso) {
+      const [ano, mes, dia] = iso.split('-').map(Number);
+      return new Date(ano, mes - 1, dia).toLocaleDateString('pt-BR', {
+        weekday: 'long', day: '2-digit', month: 'long', year: 'numeric',
+      });
+    }
+
+    /*
+     * FASE 1 — o card mostra apenas o nome.
+     *
+     * Cargo, loja, telefone e as acoes de Ligar/WhatsApp entram na fase 2,
+     * junto do enriquecimento da query (sql/05-fase2-enriquecimento.sql).
+     * A ordem dos campos no card sera: nome, cargo(s), loja(s), telefone, acoes.
+     */
+    function renderCard(pessoa) {
+      return `
+        <div class="bday-card">
+          <div class="name">${escapar(pessoa.nome)}</div>
+        </div>`;
+    }
+
+    async function carregar() {
+      try {
+        const painel = await buscarAniversariantes();
+        if (!painel) return; // redirect de login em andamento
+
+        subtitulo.textContent = formatarDataLonga(painel.data);
+        badge.textContent = painel.pessoasDeLoja.length;
+
+        // C8 — o card agregador permanece; a mensagem ocupa o lugar dos cards.
+        if (painel.pessoasDeLoja.length === 0) {
+          lista.innerHTML = '<div class="state-msg">Não há pessoas aniversariando hoje</div>';
+          return;
+        }
+
+        // Ordenacao alfabetica ja vem do SQL; o front nao reordena.
+        lista.innerHTML = `<div class="card-list">${painel.pessoasDeLoja.map(renderCard).join('')}</div>`;
+      } catch (erro) {
+        console.error(erro);
+        badge.textContent = '—';
+        subtitulo.textContent = '';
+        lista.innerHTML = '<div class="state-msg erro">Não foi possível carregar o painel. Tente recarregar a página.</div>';
+      }
+    }
+
+    carregar();
+  </script>
+</body>
+</html>

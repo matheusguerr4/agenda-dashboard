@@ -1,0 +1,12 @@
+# .NET
+bin/
+obj/
+*.user
+appsettings.*.json
+!appsettings.json
+
+# Pacotes de deploy da Lambda
+*.zip
+
+# macOS
+.DS_Store
