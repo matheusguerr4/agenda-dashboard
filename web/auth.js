@@ -30,20 +30,43 @@ const CONFIG = {
  */
 const SCOPES = [`api://${CONFIG.clientId}/acesso`];
 
-const msalApp = new msal.PublicClientApplication({
-  auth: {
-    clientId: CONFIG.clientId,
-    authority: `https://login.microsoftonline.com/${CONFIG.tenantId}`,
-    redirectUri: window.location.origin + window.location.pathname,
-  },
-  cache: {
-    cacheLocation: 'sessionStorage',
-    storeAuthStateInCookie: false,
-  },
-});
+/*
+ * Instancia preguicosa, nao no topo do arquivo.
+ *
+ * Construir no topo faz qualquer falha de carregamento do MSAL virar
+ * "Cannot access 'msalApp' before initialization" — um erro de zona morta
+ * temporal que nao diz nada sobre a causa real. Adiando a construcao, a
+ * mensagem aponta o problema de verdade.
+ */
+let _msalApp = null;
+
+function obterMsalApp() {
+  if (_msalApp) return _msalApp;
+
+  if (typeof msal === 'undefined') {
+    throw new Error(
+      'A biblioteca MSAL nao carregou. Verifique o <script> do CDN em index.html.'
+    );
+  }
+
+  _msalApp = new msal.PublicClientApplication({
+    auth: {
+      clientId: CONFIG.clientId,
+      authority: `https://login.microsoftonline.com/${CONFIG.tenantId}`,
+      redirectUri: window.location.origin + window.location.pathname,
+    },
+    cache: {
+      cacheLocation: 'sessionStorage',
+      storeAuthStateInCookie: false,
+    },
+  });
+
+  return _msalApp;
+}
 
 /** Resolve a conta ativa, disparando o login redirect quando nao houver (C9). */
 async function garantirConta() {
+  const msalApp = obterMsalApp();
   await msalApp.initialize();
 
   const resposta = await msalApp.handleRedirectPromise();
@@ -64,6 +87,7 @@ async function garantirConta() {
 }
 
 async function obterToken(account) {
+  const msalApp = obterMsalApp();
   try {
     const { accessToken } = await msalApp.acquireTokenSilent({ scopes: SCOPES, account });
     return accessToken;
@@ -90,7 +114,7 @@ async function buscarAniversariantes() {
 
   if (resposta.status === 401 || resposta.status === 403) {
     // Token expirado ou rejeitado pelo authorizer: refaz o fluxo interativo.
-    await msalApp.acquireTokenRedirect({ scopes: SCOPES, account });
+    await obterMsalApp().acquireTokenRedirect({ scopes: SCOPES, account });
     return null;
   }
 

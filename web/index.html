@@ -183,7 +183,21 @@
     </section>
   </main>
 
-  <script src="https://alcdn.msauth.net/browser/3.27.0/js/msal-browser.min.js"></script>
+  <!--
+    MSAL.js v3 pelo jsdelivr. O CDN da Microsoft (alcdn.msauth.net) esta
+    defasado: so serve versoes 2.x antigas, e qualquer 3.x devolve 404 — foi o
+    que quebrou o primeiro deploy com "msal is not defined".
+
+    Versao fixa (nao @3) e integrity obrigatorios: sem eles, uma mudanca no CDN
+    entra na pagina sem revisao. O onerror avisa o usuario em vez de deixar a
+    tela em branco.
+  -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"
+    integrity="sha384-B5PXeUfgiegchZiX5iMRssMrHd9NfPhFnITob1HyW1CY76udptWpBsniaDsH/+BY"
+    crossorigin="anonymous"
+    onerror="document.getElementById('lista').innerHTML='&lt;div class=&quot;state-msg erro&quot;&gt;Não foi possível carregar a biblioteca de autenticação. Verifique a conexão e recarregue a página.&lt;/div&gt;'"
+  ></script>
   <script src="auth.js"></script>
   <script>
     const lista = document.getElementById('lista');
