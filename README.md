@@ -50,19 +50,27 @@ dotnet test api.tests/AgendaApi.Tests.csproj
 Passo a passo de infra (SG, VPC, authorizer, Entra):
 `../.claude/tasks/TBD-painel-aniversariantes/RUNBOOK-INFRA.md`
 
-## Fases
+## Estado
 
-**Fase 1 (atual) — o painel lista os nomes de quem faz aniversário hoje.**
-O objetivo é ter a aplicação e a infra inteira no ar: login pelo Entra, Lambda
-dentro da VPC, authorizer no API Gateway, Amplify publicando. A query já aplica
-o filtro de população da RN1 — sem ele a busca por data de nascimento
-devolveria ~8 pessoas/dia em vez de 0,89, incluindo consumidores e os 6.312
-especificadores que a SPEC tirou do escopo.
+O painel lista nome, cargo(s), loja(s), telefone e as ações de Ligar/WhatsApp
+de quem faz aniversário hoje, entre as pessoas de loja.
 
-**Fase 2 — cargo, loja, telefone e as ações de Ligar/WhatsApp no card.**
-Já está preparada: a query completa está em `sql/05-fase2-enriquecimento.sql`
-com o passo a passo de ativação no cabeçalho, e `TelefoneNormalizer` (RN5) e
-`DataReferencia` (RN4) estão implementados e cobertos por testes.
+Publicado em **https://aniversarios.casashopping.com** (e no domínio do Amplify
+como reserva). Acesso por conta Microsoft da organização.
+
+| | |
+|---|---|
+| População | 324 pessoas com data de nascimento; 303 após o filtro de idade |
+| Volume | ~0,83 aniversariante/dia — **46,7% dos dias ficam vazios** |
+
+O estado vazio é o caso mais comum, não um erro.
+
+### ⚠️ Antes de mexer na query
+
+`casashopping10` é um banco legado num nível de compatibilidade antigo:
+**`STRING_AGG` e `WITHIN GROUP` não funcionam**, mesmo a instância sendo SQL
+Server 2019. O erro que aparece é `Incorrect syntax near '('`, não "função
+desconhecida". Por isso a agregação usa `STUFF + FOR XML PATH`.
 
 ## Pendências conhecidas
 

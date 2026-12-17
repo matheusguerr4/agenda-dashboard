@@ -87,8 +87,6 @@
       color: #1e3a8a;
     }
 
-    /* --- Fase 2: cargo, loja, telefone e acoes de contato.
-           CSS mantido pronto; o card da fase 1 usa apenas .name. --- */
     .bday-card .cargo {
       font-size: 0.78rem;
       color: #2563eb;
@@ -218,16 +216,39 @@
     }
 
     /*
-     * FASE 1 — o card mostra apenas o nome.
-     *
-     * Cargo, loja, telefone e as acoes de Ligar/WhatsApp entram na fase 2,
-     * junto do enriquecimento da query (sql/05-fase2-enriquecimento.sql).
-     * A ordem dos campos no card sera: nome, cargo(s), loja(s), telefone, acoes.
+     * Acoes de contato por tipo (RN5):
+     *   CELULAR      -> Ligar + WhatsApp
+     *   FIXO         -> so Ligar
+     *   DESCONHECIDO -> so Ligar
+     *   sem telefone -> area omitida, sem placeholder quebrado (C7)
      */
+    function renderContato(telefone) {
+      if (!telefone) return '';
+
+      const acoes = [
+        `<a class="tel-link" href="tel:${escapar(telefone.exibicao.replace(/\D/g, ''))}">📞 Ligar</a>`,
+      ];
+
+      if (telefone.whatsapp && telefone.e164) {
+        acoes.push(
+          `<a class="wa-link" href="https://wa.me/${escapar(telefone.e164)}" target="_blank" rel="noopener">💬 WhatsApp</a>`
+        );
+      }
+
+      return `
+        <div class="numero">${escapar(telefone.exibicao)}</div>
+        <div class="acoes">${acoes.join('')}</div>`;
+    }
+
+    // Campos na ordem da SPEC: nome, cargo(s), loja(s), telefone, acoes.
+    // cargos e lojas ja chegam concatenados com " | " pela API.
     function renderCard(pessoa) {
       return `
         <div class="bday-card">
           <div class="name">${escapar(pessoa.nome)}</div>
+          ${pessoa.cargos ? `<div class="cargo">${escapar(pessoa.cargos)}</div>` : ''}
+          ${pessoa.lojas ? `<div class="lojas">${escapar(pessoa.lojas)}</div>` : ''}
+          ${renderContato(pessoa.telefone)}
         </div>`;
     }
 

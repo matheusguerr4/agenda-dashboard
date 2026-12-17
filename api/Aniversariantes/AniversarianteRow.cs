@@ -1,12 +1,8 @@
 namespace AgendaApi.Aniversariantes;
 
 /// <summary>
-/// Linha da query da fase 1: uma por pessoa (o DISTINCT da query ja colapsa as
-/// combinacoes de cargo e loja).
-///
-/// Na fase 2 o grao volta a ser pessoa x cargo x loja e esta classe recebe
-/// Cargo, Loja, Ddd, Telefone e TipoTelefoneSag — ver
-/// sql/05-fase2-enriquecimento.sql.
+/// Uma linha por PESSOA — a query agrega cargos e lojas com STRING_AGG, entao
+/// nao ha produto cartesiano para desfazer aqui.
 /// </summary>
 public sealed class AniversarianteRow
 {
@@ -17,6 +13,22 @@ public sealed class AniversarianteRow
     public string CodUsuario { get; init; } = string.Empty;
 
     public string Nome { get; init; } = string.Empty;
+
+    /// <summary>Cargos ja concatenados com " | " (C4).</summary>
+    public string? Cargos { get; init; }
+
+    /// <summary>Lojas ja concatenadas com " | " (C3).</summary>
+    public string? Lojas { get; init; }
+
+    // RN5 — os tres telefones chegam crus. A precedencia e a classificacao
+    // acontecem no service, que precisa poder cair para o proximo quando um
+    // deles nao normaliza.
+    public string? DddCelular { get; init; }
+    public string? Celular { get; init; }
+    public string? DddComercial { get; init; }
+    public string? Comercial { get; init; }
+    public string? DddResidencial { get; init; }
+    public string? Residencial { get; init; }
 }
 
 /// <summary>
@@ -27,9 +39,12 @@ public sealed class AniversarianteRow
 /// 694 Responsavel pelo Casa Premium, 706 Pesquisa de Qualidade, 707 Banco de
 /// Oportunidades, 828, 834, 841, 889). A selecao e sempre por esta lista.
 ///
-/// Na fase 2 o nome exibido no card vem de
-/// BNP_CLASSIFICACOES_NIVEL2.Desc_Classificacao_N2, para o painel nao divergir
-/// do cadastro. Os nomes abaixo sao referencia de leitura do codigo.
+/// Medido em 11/12/2026: os 8 codigos estao ativos (St_Classificacao_N2 = 1),
+/// todos na hierarquia 51. Nao ha cargo extinto na lista.
+///
+/// O nome exibido no card vem de BNP_CLASSIFICACOES_NIVEL2.Desc_Classificacao_N2,
+/// para o painel nao divergir do cadastro. Os nomes abaixo sao referencia de
+/// leitura do codigo.
 /// </summary>
 public static class Cargos
 {

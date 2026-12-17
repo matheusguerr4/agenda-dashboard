@@ -133,3 +133,55 @@ WHERE pessoa.Data_nascimento IS NOT NULL
   AND DATEDIFF(YEAR, pessoa.Data_nascimento, CAST(GETDATE() AS date)) BETWEEN 16 AND 100
 ORDER BY pessoa.NOME;
 GO
+
+-- ---------------------------------------------------------------------------
+-- E. COD_CONFERENCIA — filtro usado pelo IntegracaoContatos, ausente aqui
+--
+-- As duas queries daquele worker (LojistasQuery e FuncionariosQuery) filtram
+-- U.COD_CONFERENCIA = 1. Nem a SPEC nem o IntegracaoCRM mencionam essa coluna,
+-- e nao ha documentacao dela no repositorio.
+--
+-- Se o numero com o filtro ficar perto de 324 e o sem filtro bem acima, a
+-- coluna faz parte da definicao de cadastro valido e deve entrar na RN1.
+-- Se a diferenca for pequena ou nula, ignorar.
+-- ---------------------------------------------------------------------------
+SELECT
+    pessoa.COD_CONFERENCIA,
+    COUNT(DISTINCT pessoa.COD_USUARIO) AS pessoas
+FROM Apl_Cad.dbo.Tb_Cad_Loja_Lojista ll
+INNER JOIN casashopping10.dbo.BNP_USUARIO pessoa
+        ON  pessoa.COD_USUARIO = ll.Cod_Lojista
+        AND pessoa.FLAG_CAD    = 1
+INNER JOIN casashopping10.dbo.BNP_USUARIOS_CLASSIFICACOES uc
+        ON  uc.COD_USUARIO       = ll.Cod_Lojista
+        AND uc.COD_CLASSIFICACAO IN (448, 449, 450, 451, 472, 473, 474, 475)
+INNER JOIN casashopping10.dbo.BNP_USUARIO loja
+        ON  loja.COD_USUARIO      = ll.Cod_Loja
+        AND loja.FLAG_CAD         = 1
+        AND loja.Cod_Tipo_Unidade = 2
+WHERE pessoa.Data_nascimento IS NOT NULL
+  AND DATEDIFF(YEAR, pessoa.Data_nascimento, CAST(GETDATE() AS date)) BETWEEN 16 AND 100
+GROUP BY pessoa.COD_CONFERENCIA
+ORDER BY pessoas DESC;
+GO
+
+-- ---------------------------------------------------------------------------
+-- F. Algum dos 8 cargos da RN1 esta inativo?
+--
+-- O IntegracaoContatos filtra St_Classificacao_N2 = 1. A doc do SSO registra
+-- que a classificacao 459 esta inativa e mesmo assim era usada num hardcode do
+-- ASP legado — ou seja, codigo morto circulando.
+--
+-- Se todos os 8 vierem com St_Classificacao_N2 = 1, o filtro e irrelevante
+-- para nos e nao entra na query. Se algum vier 0, o card exibiria um cargo
+-- extinto e precisamos decidir com o PO.
+-- ---------------------------------------------------------------------------
+SELECT
+    n2.Cod_Classificacao_N2  AS codigo,
+    n2.Desc_Classificacao_N2 AS cargo,
+    n2.St_Classificacao_N2   AS ativo,
+    n2.Cod_Hierarquia        AS hierarquia
+FROM casashopping10.dbo.BNP_CLASSIFICACOES_NIVEL2 n2
+WHERE n2.Cod_Classificacao_N2 IN (448, 449, 450, 451, 472, 473, 474, 475)
+ORDER BY n2.Cod_Classificacao_N2;
+GO

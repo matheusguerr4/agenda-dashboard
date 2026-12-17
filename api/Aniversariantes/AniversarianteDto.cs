@@ -4,21 +4,24 @@ namespace AgendaApi.Aniversariantes;
 /// <remarks>
 /// RN6: e-mail nao e exibido e, por decisao de projeto, tambem nao e
 /// trafegado. Nao existe campo de e-mail aqui nem na query.
-///
-/// Fase 2 acrescenta Cargos, Lojas e Telefone a PessoaDeLojaDto — adicao de
-/// campos, sem quebrar o contrato da fase 1.
 /// </remarks>
 public sealed record PainelDto(
     string Data,
     IReadOnlyList<PessoaDeLojaDto> PessoasDeLoja);
 
-public sealed record PessoaDeLojaDto(string Nome);
+/// <summary>
+/// Cargos e Lojas chegam ja concatenados com " | ", como a SPEC mostra no
+/// mockup do card. A juncao e feita no SQL (STRING_AGG) para nao haver duas
+/// regras de formatacao em lugares diferentes.
+/// </summary>
+public sealed record PessoaDeLojaDto(
+    string Nome,
+    string? Cargos,
+    string? Lojas,
+    TelefoneDto? Telefone);
 
 /// <summary>
-/// Telefone normalizado pela RN5. Ainda nao usado pelo endpoint: entra na
-/// fase 2, junto de cargo e loja. O <see cref="TelefoneNormalizer"/> que o
-/// produz ja esta implementado e coberto por testes.
-///
+/// Telefone normalizado pela RN5.
 /// E164 so vem preenchido quando Whatsapp e true.
 /// </summary>
 public sealed record TelefoneDto(
