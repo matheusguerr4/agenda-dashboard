@@ -272,35 +272,51 @@ async function baixarLinhas(token) {
 }
 
 /*
- * Le a planilha e devolve os eventos do dia, ou null quando um redirect de
+ * Carrega as linhas da planilha. Devolve null quando um redirect de
  * autenticacao esta em andamento.
+ *
+ * NAO recebe a data de proposito. Nada aqui depende de que dia e hoje — token,
+ * download e parse sao independentes da data de referencia, e so o filtro final
+ * precisa dela. Separar as duas coisas e o que permite ao chamador disparar
+ * isto EM PARALELO com a chamada da API dos aniversariantes, em vez de esperar
+ * ela responder para so entao comecar.
  */
-async function buscarEventos(hoje) {
+async function carregarLinhas() {
   if (CALENDARIO.driveId.startsWith('<<') || CALENDARIO.itemId.startsWith('<<')) {
     throw new Error(
       'CALENDARIO.driveId/itemId nao preenchidos — ver task 1 em TASKS.md.'
     );
   }
 
-  if (!_cacheLinhas) {
-    const account = await garantirConta();
-    if (!account) return null;
+  if (_cacheLinhas) return _cacheLinhas;
 
-    const token = await obterTokenGraph(account);
-    if (!token) return null;
+  const account = await garantirConta();
+  if (!account) return null;
 
-    try {
-      _cacheLinhas = await baixarLinhas(token);
-    } catch (erro) {
-      // 401/403 aqui e permissao, nao sessao: o token da API funcionou. Vira
-      // mensagem na secao, nunca redirect de pagina (C9).
-      if (/respondeu 40[13]/.test(erro.message)) throw semPermissaoDeCalendario();
-      throw erro;
-    }
+  const token = await obterTokenGraph(account);
+  if (!token) return null;
+
+  try {
+    _cacheLinhas = await baixarLinhas(token);
+  } catch (erro) {
+    // 401/403 aqui e permissao, nao sessao: o token da API funcionou. Vira
+    // mensagem na secao, nunca redirect de pagina (C9).
+    if (/respondeu 40[13]/.test(erro.message)) throw semPermissaoDeCalendario();
+    throw erro;
   }
 
-  const eventos = _cacheLinhas.map(normalizar).filter(Boolean);
-  return doDia(eventos, hoje);
+  return _cacheLinhas;
+}
+
+/*
+ * Aplica as regras do dia sobre as linhas ja carregadas.
+ *
+ * E aqui, e so aqui, que a data de referencia entra — preservando a RN3: o
+ * "hoje" continua sendo o painel.data devolvido pela API, resolvido em
+ * America/Sao_Paulo.
+ */
+function eventosDoDia(linhas, hoje) {
+  return doDia(linhas.map(normalizar).filter(Boolean), hoje);
 }
 
 /*

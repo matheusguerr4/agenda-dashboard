@@ -457,10 +457,12 @@
         .format(new Date());
     }
 
-    async function secaoEventos(hoje) {
+    async function secaoEventos(pLinhas, hoje) {
       try {
-        const eventos = await buscarEventos(hoje);
-        if (!eventos) return; // redirect de autenticacao em andamento
+        const linhas = await pLinhas;
+        if (!linhas) return; // redirect de autenticacao em andamento
+
+        const eventos = eventosDoDia(linhas, hoje);
 
         badgeEventos.textContent = eventos.length;
 
@@ -520,12 +522,31 @@
      * relogios e a divergencia de data na virada do dia.
      */
     async function carregar() {
+      /*
+       * As duas buscas disparam JUNTAS. A da planilha não depende da data —
+       * token do Graph, download e parse acontecem enquanto a Lambda e o SQL
+       * trabalham, em vez de depois.
+       *
+       * Antes isto era serial, e o calendário só começava quando a API
+       * respondia. A RN3 continua intacta: o filtro por data ainda usa o
+       * painel.data, só que aplicado no fim, sobre linhas já carregadas.
+       */
       const pPainel = buscarAniversariantes();
+      const pLinhas = carregarLinhas();
+
+      // Sem isto, uma rejeição de pLinhas durante o await abaixo vira
+      // unhandledrejection no console. O erro em si continua sendo tratado em
+      // secaoEventos, que aguarda a mesma promessa.
+      pLinhas.catch(() => {});
+
       const hoje = await resolverHoje(pPainel);
 
       subtitulo.textContent = formatarDataLonga(hoje);
 
-      await Promise.allSettled([secaoEventos(hoje), secaoAniversariantes(pPainel)]);
+      await Promise.allSettled([
+        secaoEventos(pLinhas, hoje),
+        secaoAniversariantes(pPainel),
+      ]);
     }
 
     carregar();
