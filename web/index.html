@@ -31,8 +31,14 @@
       margin-top: 0.4rem;
     }
 
-    /* Tela unica: um unico card agregador, centralizado. */
-    main { max-width: 560px; margin: 0 auto; }
+    /* Tela unica: os cards agregadores empilhados, centralizados. */
+    main {
+      max-width: 560px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
 
     .section {
       background: #fff;
@@ -157,6 +163,92 @@
       border: 1px solid #86efac;
     }
 
+    /* Cards de evento: tom neutro, para os aniversariantes (azuis) seguirem
+       sendo o destaque visual quando as duas secoes tem conteudo. */
+    .evento-card {
+      padding: 0.85rem 0.9rem;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+    }
+
+    .evento-card .topo {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+
+    .evento-card .name {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: #0f172a;
+      flex: 1;
+    }
+
+    .evento-card .marcador {
+      flex-shrink: 0;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.2rem 0.5rem;
+      border-radius: 999px;
+      white-space: nowrap;
+      background: #e2e8f0;
+      color: #475569;
+    }
+
+    /* So o que comeca ou acontece hoje ganha cor — o resto e contexto. */
+    .evento-card .marcador.hoje,
+    .evento-card .marcador.comeca-hoje {
+      background: #dbeafe;
+      color: #1d4ed8;
+    }
+
+    .evento-card .marcador.termina-hoje {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    .evento-card .meta {
+      font-size: 0.78rem;
+      color: #475569;
+      margin-top: 0.25rem;
+    }
+
+    .evento-card .periodo,
+    .evento-card .horario,
+    .evento-card .local {
+      font-size: 0.75rem;
+      color: #64748b;
+      margin-top: 0.15rem;
+    }
+
+    .evento-card .horario { font-variant-numeric: tabular-nums; }
+
+    .evento-card .obs {
+      font-size: 0.72rem;
+      color: #64748b;
+      margin-top: 0.5rem;
+      padding-top: 0.45rem;
+      border-top: 1px solid #e2e8f0;
+      /* Observacoes carrega URL colada em texto; sem isto estoura o card. */
+      overflow-wrap: anywhere;
+    }
+
+    .evento-card .pendente {
+      display: inline-block;
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #b45309;
+      background: #fef3c7;
+      border-radius: 999px;
+      padding: 0.15rem 0.45rem;
+      margin-top: 0.4rem;
+    }
+
     /* Estado vazio e o caso MAIS COMUM (~41% dos dias), nao um erro.
        Tratado como informacao, com a mesma moldura dos demais estados. */
     .state-msg {
@@ -190,6 +282,19 @@
   </header>
 
   <main>
+    <!-- Eventos vem acima dos aniversariantes: e a informacao que muda o dia
+         de quem abre o painel. -->
+    <section class="section">
+      <div class="section-header">
+        <span class="icon">📅</span>
+        <h2>Eventos de hoje</h2>
+        <span class="badge" id="eventos-badge">—</span>
+      </div>
+      <div id="eventos-lista">
+        <div class="state-msg loading">Carregando o calendário…</div>
+      </div>
+    </section>
+
     <section class="section">
       <div class="section-header">
         <span class="icon">🎂</span>
@@ -218,10 +323,15 @@
     onerror="document.getElementById('lista').innerHTML='&lt;div class=&quot;state-msg erro&quot;&gt;Não foi possível carregar a biblioteca de autenticação. Verifique a conexão e recarregue a página.&lt;/div&gt;'"
   ></script>
   <script src="auth.js"></script>
+  <!-- planilha.js antes de eventos.js: e de la que vem lerTabela(). -->
+  <script src="planilha.js"></script>
+  <script src="eventos.js"></script>
   <script>
     const lista = document.getElementById('lista');
     const badge = document.getElementById('badge');
     const subtitulo = document.getElementById('subtitulo');
+    const listaEventos = document.getElementById('eventos-lista');
+    const badgeEventos = document.getElementById('eventos-badge');
 
     function escapar(texto) {
       const div = document.createElement('div');
@@ -281,12 +391,105 @@
         </div>`;
     }
 
-    async function carregar() {
+    /* Datas vem como YYYY-MM-DD; fatiar a string evita construir Date so para
+       formatar, e com isso nao ha fuso nenhum na conta. */
+    const formatarCurta = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+    /*
+     * O periodo complementa o marcador em vez de repeti-lo: quem comeca hoje
+     * precisa saber ate quando vai, quem termina hoje precisa saber desde
+     * quando, e quem so esta em andamento precisa das duas pontas.
+     */
+    function periodo(evento, chave) {
+      if (chave === 'hoje') return '';
+      if (chave === 'comeca-hoje') return `até ${formatarCurta(evento.fim)}`;
+      if (chave === 'termina-hoje') return `desde ${formatarCurta(evento.inicio)}`;
+      return `${formatarCurta(evento.inicio)} até ${formatarCurta(evento.fim)}`;
+    }
+
+    /*
+     * Campos na ordem da SPEC: nome, marcador, tipo e responsavel, periodo,
+     * horario, local, observacoes. Cada um some quando vazio (C8).
+     *
+     * Horario sai como veio da planilha (texto livre) e Observacoes passa por
+     * escapar(): o campo carrega URL e condicoes de convite, e nunca deve virar
+     * HTML nem link.
+     */
+    function renderEvento(evento, hoje) {
+      const chave = marcador(evento, hoje);
+      const faixa = periodo(evento, chave);
+      const meta = [evento.tipo, evento.responsavel].filter(Boolean).map(escapar).join(' · ');
+      const aConfirmar = (evento.situacao || '').toLowerCase() === 'a confirmar';
+
+      return `
+        <div class="evento-card">
+          <div class="topo">
+            <div class="name">${escapar(evento.nome)}</div>
+            <span class="marcador ${chave}">${escapar(ROTULO_MARCADOR[chave])}</span>
+          </div>
+          ${meta ? `<div class="meta">${meta}</div>` : ''}
+          ${faixa ? `<div class="periodo">${escapar(faixa)}</div>` : ''}
+          ${evento.horario ? `<div class="horario">${escapar(evento.horario)}</div>` : ''}
+          ${evento.local ? `<div class="local">${escapar(evento.local)}</div>` : ''}
+          ${aConfirmar ? '<span class="pendente">a confirmar</span>' : ''}
+          ${evento.observacoes ? `<div class="obs">${escapar(evento.observacoes)}</div>` : ''}
+        </div>`;
+    }
+
+    /*
+     * RN3 — a data de referencia e a que a API devolve, ja resolvida em
+     * America/Sao_Paulo. As duas secoes precisam concordar na virada da
+     * meia-noite, e por isso nao ha dois relogios.
+     *
+     * O calculo local existe SO como degradacao da C9: sem ele, a API fora do ar
+     * levaria junto a secao de eventos, que nao depende dela para nada.
+     */
+    async function resolverHoje(pPainel) {
       try {
-        const painel = await buscarAniversariantes();
+        const painel = await pPainel;
+        if (painel?.data) return painel.data;
+      } catch (erro) {
+        console.warn('[painel] API indisponível; data de referência calculada localmente.', erro);
+      }
+
+      // en-CA formata YYYY-MM-DD. O fuso e fixado aqui, nao herdado da maquina.
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' })
+        .format(new Date());
+    }
+
+    async function secaoEventos(hoje) {
+      try {
+        const eventos = await buscarEventos(hoje);
+        if (!eventos) return; // redirect de autenticacao em andamento
+
+        badgeEventos.textContent = eventos.length;
+
+        // C6 — o card agregador permanece; a mensagem ocupa o lugar dos cards.
+        if (eventos.length === 0) {
+          listaEventos.innerHTML = '<div class="state-msg">Não há eventos hoje</div>';
+          return;
+        }
+
+        // Ordenacao ja vem de doDia (C5); aqui nao se reordena.
+        listaEventos.innerHTML =
+          `<div class="card-list">${eventos.map((ev) => renderEvento(ev, hoje)).join('')}</div>`;
+      } catch (erro) {
+        console.error(erro);
+        badgeEventos.textContent = '—';
+
+        // Falta de permissão tem causa e dono diferentes de uma falha de rede:
+        // separar as mensagens evita abrir chamado errado.
+        listaEventos.innerHTML = erro?.semPermissao
+          ? '<div class="state-msg">Sem acesso ao calendário de eventos.</div>'
+          : '<div class="state-msg erro">Não foi possível carregar o calendário de eventos.</div>';
+      }
+    }
+
+    async function secaoAniversariantes(pPainel) {
+      try {
+        const painel = await pPainel;
         if (!painel) return; // redirect de login em andamento
 
-        subtitulo.textContent = formatarDataLonga(painel.data);
         badge.textContent = painel.pessoasDeLoja.length;
 
         // C8 — o card agregador permanece; a mensagem ocupa o lugar dos cards.
@@ -300,9 +503,29 @@
       } catch (erro) {
         console.error(erro);
         badge.textContent = '—';
-        subtitulo.textContent = '';
-        lista.innerHTML = '<div class="state-msg erro">Não foi possível carregar o painel. Tente recarregar a página.</div>';
+        lista.innerHTML =
+          '<div class="state-msg erro">Não foi possível carregar os aniversariantes. Tente recarregar a página.</div>';
       }
+    }
+
+    /*
+     * C9 — as duas secoes carregam de forma independente: uma falhar nao pode
+     * apagar a outra. E o que Promise.allSettled garante.
+     *
+     * A promessa da API e criada UMA vez e compartilhada entre resolverHoje e
+     * secaoAniversariantes — nao existe segunda chamada ao endpoint.
+     *
+     * A chamada ao Graph so comeca depois que a data de referencia resolve.
+     * E latencia em serie, aceita de proposito: a alternativa seriam dois
+     * relogios e a divergencia de data na virada do dia.
+     */
+    async function carregar() {
+      const pPainel = buscarAniversariantes();
+      const hoje = await resolverHoje(pPainel);
+
+      subtitulo.textContent = formatarDataLonga(hoje);
+
+      await Promise.allSettled([secaoEventos(hoje), secaoAniversariantes(pPainel)]);
     }
 
     carregar();

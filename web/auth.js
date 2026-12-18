@@ -31,6 +31,26 @@ const CONFIG = {
 const SCOPES = [`api://${CONFIG.clientId}/acesso`];
 
 /*
+ * Escopo DELEGADO do Graph para ler a planilha do calendario (RN6).
+ *
+ * Delegado, nao de aplicacao: a leitura usa o token da propria pessoa, e quem
+ * autoriza sao os grupos de permissao da pasta no OneDrive. Nao existe client
+ * secret neste fluxo — a pendencia de apagar o secret do ContatosADM segue
+ * valida e independente.
+ *
+ * Files.Read.All e mais amplo que a pasta (permite ler tudo que a pessoa ja
+ * pode ler), e e o menor escopo disponivel para um OneDrive pessoal de
+ * terceiro: Sites.Selected nao se aplica a drive pessoal.
+ *
+ * ATENCAO — escopo NAO confirmado. A referencia da operacao List rows exige
+ * Files.ReadWrite como minimo delegado; a visao geral do Excel diz que
+ * Files.Read basta. A task 1 de TBD-eventos-do-dia decide por teste. Se exigir
+ * escrita, a contingencia e a task 9: baixar o .xlsx por /content, que aceita
+ * Files.Read.All, e parsear no browser.
+ */
+const GRAPH_SCOPES = ['https://graph.microsoft.com/Files.Read.All'];
+
+/*
  * Instancia preguicosa, nao no topo do arquivo.
  *
  * Construir no topo faz qualquer falha de carregamento do MSAL virar
@@ -81,7 +101,18 @@ async function garantirConta() {
     return contas[0];
   }
 
-  // Sem conta: redireciona para o login sem expor nenhum dado (C9).
+  /*
+   * Sem conta: redireciona para o login sem expor nenhum dado (C9).
+   *
+   * APENAS o escopo da API. Incluir o do Graph aqui parece uma otimizacao
+   * (consentir tudo de uma vez), mas e uma armadilha: Files.Read.All exige
+   * consentimento de ADMINISTRADOR, e um escopo assim no login faz o AAD
+   * responder "Need admin approval" e BLOQUEAR a entrada — derrubando ate os
+   * aniversariantes, que nao tem nada com o Graph.
+   *
+   * E desnecessario de todo jeito: com o consentimento de admin concedido no
+   * tenant, acquireTokenSilent do Graph funciona sem nenhuma interacao.
+   */
   await msalApp.loginRedirect({ scopes: SCOPES });
   return null;
 }
@@ -98,6 +129,44 @@ async function obterToken(account) {
     }
     throw erro;
   }
+}
+
+/*
+ * Token de audiencia Microsoft Graph.
+ *
+ * Espelha obterToken, mas e um token DIFERENTE: mesma conta, outro recurso.
+ * Nao da para reaproveitar o token da API — a audiencia nao bate e o Graph
+ * devolveria 401 sem explicar o motivo.
+ */
+async function obterTokenGraph(account) {
+  const msalApp = obterMsalApp();
+  try {
+    const { accessToken } = await msalApp.acquireTokenSilent({ scopes: GRAPH_SCOPES, account });
+    return accessToken;
+  } catch (erro) {
+    if (erro instanceof msal.InteractionRequiredAuthError) {
+      /*
+       * NUNCA redireciona aqui.
+       *
+       * O token do Graph e secundario: o login ja aconteceu para a API. Se o
+       * silencioso falha, falta CONSENTIMENTO — e redirecionar nao resolve
+       * consentimento de admin, so navega a pagina inteira para fora e volta
+       * sem token, em loop. Pela C9 a falha dos eventos nao pode levar os
+       * aniversariantes junto, e um redirect de pagina leva.
+       */
+      throw semPermissaoDeCalendario();
+    }
+    throw erro;
+  }
+}
+
+/** Erro reconhecivel pela secao de eventos, para render uma mensagem propria. */
+function semPermissaoDeCalendario() {
+  const erro = new Error(
+    'Sem permissao para ler o calendario: Files.Read.All ainda nao foi concedido.'
+  );
+  erro.semPermissao = true;
+  return erro;
 }
 
 /** GET autenticado no painel. Devolve o PainelDto da API. */
