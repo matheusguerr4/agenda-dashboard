@@ -26,7 +26,7 @@ public class ContratoApiTests
                 "Alexandre Pazzini",
                 "Titular (Loja)",
                 "Way Design | Way Design Garden | Way Design Outlet",
-                new TelefoneDto("(21) 99122-0427", "5521991220427", "CELULAR", true)),
+                [new TelefoneDto("(21) 99122-0427", "5521991220427", "CELULAR", true, "Celular")]),
         ]);
 
         var json = JsonSerializer.Serialize(painel, Json);
@@ -36,7 +36,8 @@ public class ContratoApiTests
         Assert.Contains("\"nome\":\"Alexandre Pazzini\"", json);
         Assert.Contains("\"cargos\":", json);
         Assert.Contains("\"lojas\":", json);
-        Assert.Contains("\"telefone\":", json);
+        Assert.Contains("\"telefones\":[", json);
+        Assert.Contains("\"rotulo\":\"Celular\"", json);
         Assert.Contains("\"whatsapp\":true", json);
         Assert.Contains("\"e164\":\"5521991220427\"", json);
     }
@@ -53,74 +54,98 @@ public class ContratoApiTests
 }
 
 /// <summary>
-/// RN5 aplicada sobre a linha completa: qual dos tres telefones o card usa.
+/// RN5 revista: o card exibe TODOS os telefones, nao apenas um.
 /// </summary>
-public class PrecedenciaTelefoneTests
+public class TelefonesDoCardTests
 {
-    private static AgendaApi.Aniversariantes.PainelDto Montar(AgendaApi.Aniversariantes.AniversarianteRow row)
+    private static AgendaApi.Aniversariantes.PessoaDeLojaDto MontarVarios(
+        params AgendaApi.Aniversariantes.AniversarianteRow[] rows)
     {
-        var svc = new AgendaApi.Aniversariantes.AniversariantesService(new RepoFake(row));
-        return svc.ObterDoDiaAsync(DateTimeOffset.UtcNow).GetAwaiter().GetResult();
+        var svc = new AgendaApi.Aniversariantes.AniversariantesService(new RepoMulti(rows));
+        return svc.ObterDoDiaAsync(DateTimeOffset.UtcNow).GetAwaiter().GetResult().PessoasDeLoja[0];
     }
 
-    private sealed class RepoFake(AgendaApi.Aniversariantes.AniversarianteRow row)
+    private sealed class RepoMulti(AgendaApi.Aniversariantes.AniversarianteRow[] rows)
         : AgendaApi.Aniversariantes.IAniversarianteRepository
     {
         public Task<IReadOnlyList<AgendaApi.Aniversariantes.AniversarianteRow>> BuscarDoDiaAsync(
             DateOnly hoje,
             IReadOnlyList<AgendaApi.Aniversariantes.ParMesDia> pares,
             CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<AgendaApi.Aniversariantes.AniversarianteRow>>([row]);
+            Task.FromResult<IReadOnlyList<AgendaApi.Aniversariantes.AniversarianteRow>>(rows);
     }
 
     [Fact]
-    public void Celular_tem_precedencia_sobre_comercial_e_residencial()
+    public void Dois_celulares_aparecem_os_dois()
     {
-        var p = Montar(new AgendaApi.Aniversariantes.AniversarianteRow
-        {
-            Nome = "Teste",
-            DddCelular = "21", Celular = "991220427",
-            DddComercial = "21", Comercial = "24312345",
-            DddResidencial = "21", Residencial = "35551234",
-        }).PessoasDeLoja[0];
+        // O defeito que motivou a mudanca: MAX(CASE WHEN tipo = 1 ...) devolvia
+        // um unico celular. 35 pessoas da populacao tem mais de um.
+        var p = MontarVarios(
+            new AniversarianteRow { CodUsuario = "1", Nome = "Teste", CodTipoTelefone = 1, Ddd = "21", Telefone = "991220427" },
+            new AniversarianteRow { CodUsuario = "1", Nome = "Teste", CodTipoTelefone = 1, Ddd = "21", Telefone = "974566361" });
 
-        Assert.Equal("5521991220427", p.Telefone!.E164);
-        Assert.True(p.Telefone.Whatsapp);
+        Assert.Equal(2, p.Telefones.Count);
+        Assert.All(p.Telefones, t => Assert.True(t.Whatsapp));
+        Assert.All(p.Telefones, t => Assert.Equal("Celular", t.Rotulo));
     }
 
     [Fact]
-    public void Slot_de_celular_invalido_cai_para_o_comercial()
+    public void Tipos_diferentes_aparecem_com_seus_rotulos()
     {
-        // O motivo de os tres virem crus do banco em vez de um TOP 1 no SQL:
-        // lixo no slot de maior precedencia nao pode esconder um numero bom.
-        var p = Montar(new AgendaApi.Aniversariantes.AniversarianteRow
-        {
-            Nome = "Teste",
-            DddCelular = "", Celular = "   ",
-            DddComercial = "21", Comercial = "24312345",
-        }).PessoasDeLoja[0];
+        var p = MontarVarios(
+            new AniversarianteRow { CodUsuario = "1", Nome = "Teste", CodTipoTelefone = 1, Ddd = "21", Telefone = "991220427" },
+            new AniversarianteRow { CodUsuario = "1", Nome = "Teste", CodTipoTelefone = 2, Ddd = "21", Telefone = "24312345" },
+            new AniversarianteRow { CodUsuario = "1", Nome = "Teste", CodTipoTelefone = 3, Ddd = "21", Telefone = "35551234" });
 
-        Assert.Equal("FIXO", p.Telefone!.Tipo);
-        Assert.False(p.Telefone.Whatsapp);
+        Assert.Equal(["Celular", "Comercial", "Residencial"], p.Telefones.Select(t => t.Rotulo));
+        Assert.True(p.Telefones[0].Whatsapp);
+        Assert.False(p.Telefones[1].Whatsapp);   // fixo, mesmo sob rotulo Comercial
+        Assert.False(p.Telefones[2].Whatsapp);
     }
 
     [Fact]
-    public void Sem_nenhum_telefone_o_card_omite_a_area_de_contato()
+    public void Mesmo_numero_em_dois_tipos_aparece_uma_vez_so()
     {
-        var p = Montar(new AgendaApi.Aniversariantes.AniversarianteRow { Nome = "Teste" }).PessoasDeLoja[0];
+        // Caso real na base: o mesmo numero cadastrado como celular e comercial.
+        var p = MontarVarios(
+            new AniversarianteRow { CodUsuario = "1", Nome = "Teste", CodTipoTelefone = 1, Ddd = "21", Telefone = "999025907" },
+            new AniversarianteRow { CodUsuario = "1", Nome = "Teste", CodTipoTelefone = 2, Ddd = "21", Telefone = "999025907" });
 
-        Assert.Null(p.Telefone);
+        Assert.Single(p.Telefones);
+        Assert.Equal("Celular", p.Telefones[0].Rotulo);
+    }
+
+    [Fact]
+    public void Tipo_sem_significado_confirmado_fica_sem_rotulo()
+    {
+        // Os tipos 8, 9 e 99 existem na base e ninguem documentou o que sao.
+        // Melhor exibir o numero sem rotulo do que inventar um nome errado.
+        var p = MontarVarios(
+            new AniversarianteRow { CodUsuario = "1", Nome = "Teste", CodTipoTelefone = 8, Ddd = "21", Telefone = "21435447" });
+
+        Assert.Single(p.Telefones);
+        Assert.Null(p.Telefones[0].Rotulo);
+        Assert.Equal("FIXO", p.Telefones[0].Tipo);
+    }
+
+    [Fact]
+    public void Sem_nenhum_telefone_a_lista_fica_vazia()
+    {
+        var p = MontarVarios(new AniversarianteRow { CodUsuario = "1", Nome = "Teste" });
+
+        Assert.Empty(p.Telefones);
     }
 
     [Fact]
     public void Espaco_duplo_do_cadastro_e_normalizado()
     {
         // O cargo 475 esta gravado como "Responsável  (Restaurante)".
-        var p = Montar(new AgendaApi.Aniversariantes.AniversarianteRow
+        var p = MontarVarios(new AniversarianteRow
         {
+            CodUsuario = "1",
             Nome = "Teste",
             Cargos = "Responsável  (Restaurante)",
-        }).PessoasDeLoja[0];
+        });
 
         Assert.Equal("Responsável (Restaurante)", p.Cargos);
     }

@@ -1,8 +1,12 @@
 namespace AgendaApi.Aniversariantes;
 
 /// <summary>
-/// Uma linha por PESSOA — a query agrega cargos e lojas com STRING_AGG, entao
-/// nao ha produto cartesiano para desfazer aqui.
+/// Uma linha por TELEFONE da pessoa. Quem tem tres telefones vem em tres
+/// linhas, com Nome, Cargos e Lojas repetidos — o service reagrupa por
+/// <see cref="CodUsuario"/>.
+///
+/// Quem nao tem telefone vem em uma linha com os campos de telefone nulos
+/// (LEFT JOIN).
 /// </summary>
 public sealed class AniversarianteRow
 {
@@ -20,15 +24,51 @@ public sealed class AniversarianteRow
     /// <summary>Lojas ja concatenadas com " | " (C3).</summary>
     public string? Lojas { get; init; }
 
-    // RN5 — os tres telefones chegam crus. A precedencia e a classificacao
-    // acontecem no service, que precisa poder cair para o proximo quando um
-    // deles nao normaliza.
-    public string? DddCelular { get; init; }
-    public string? Celular { get; init; }
-    public string? DddComercial { get; init; }
-    public string? Comercial { get; init; }
-    public string? DddResidencial { get; init; }
-    public string? Residencial { get; init; }
+    /// <summary>
+    /// Tipo do telefone no cadastro. Ver <see cref="TiposTelefone"/>.
+    /// Nulo quando a pessoa nao tem telefone cadastrado.
+    /// </summary>
+    public int? CodTipoTelefone { get; init; }
+
+    public string? Ddd { get; init; }
+
+    public string? Telefone { get; init; }
+}
+
+/// <summary>
+/// Tipos de telefone do cadastro SAG.
+///
+/// A tela de cadastro oferece 11 opcoes: Celular, Comercial, Residencial, Fax,
+/// Recado, Internacional, Portal, Escritorio, Matriz, Fabrica e Outros.
+/// Nenhuma tabela de dominio foi encontrada no banco, e todo o ecossistema
+/// (CasaWork, IntegracaoCRM, IntegracaoContatos) fixa 1/2/3 no codigo sem
+/// documentar o resto.
+///
+/// Medido na populacao do painel em 18/12/2026, os codigos em uso sao:
+///   1  = 366 telefones / 337 pessoas   (Celular — confirmado pelos dados)
+///   2  = 217 telefones / 161 pessoas   (Comercial — confirmado)
+///   3  =  26 telefones /  24 pessoas   (Residencial — confirmado)
+///   8  =  11 telefones /  11 pessoas   (nao confirmado)
+///   9  =   1 telefone  /   1 pessoa    (nao confirmado)
+///   99 =   3 telefones /   2 pessoas   (nao confirmado)
+///
+/// Por isso so rotulamos 1, 2 e 3. Os demais aparecem sem rotulo, com o numero
+/// e a acao de ligar — melhor que inventar um nome errado ou esconder o
+/// telefone de alguem.
+/// </summary>
+public static class TiposTelefone
+{
+    public const int Celular = 1;
+    public const int Comercial = 2;
+    public const int Residencial = 3;
+
+    public static string? Rotulo(int? cod) => cod switch
+    {
+        Celular => "Celular",
+        Comercial => "Comercial",
+        Residencial => "Residencial",
+        _ => null,
+    };
 }
 
 /// <summary>
@@ -41,10 +81,6 @@ public sealed class AniversarianteRow
 ///
 /// Medido em 11/12/2026: os 8 codigos estao ativos (St_Classificacao_N2 = 1),
 /// todos na hierarquia 51. Nao ha cargo extinto na lista.
-///
-/// O nome exibido no card vem de BNP_CLASSIFICACOES_NIVEL2.Desc_Classificacao_N2,
-/// para o painel nao divergir do cadastro. Os nomes abaixo sao referencia de
-/// leitura do codigo.
 /// </summary>
 public static class Cargos
 {

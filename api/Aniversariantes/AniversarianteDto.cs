@@ -11,21 +11,31 @@ public sealed record PainelDto(
 
 /// <summary>
 /// Cargos e Lojas chegam ja concatenados com " | ", como a SPEC mostra no
-/// mockup do card. A juncao e feita no SQL (STRING_AGG) para nao haver duas
-/// regras de formatacao em lugares diferentes.
+/// mockup do card. A juncao e feita no SQL para nao haver duas regras de
+/// formatacao em lugares diferentes.
+///
+/// Telefones vem como LISTA: a pessoa pode ter varios, inclusive varios do
+/// mesmo tipo. Lista vazia quando nao ha nenhum — o card omite a area de
+/// contato (C7).
 /// </summary>
 public sealed record PessoaDeLojaDto(
     string Nome,
     string? Cargos,
     string? Lojas,
-    TelefoneDto? Telefone);
+    IReadOnlyList<TelefoneDto> Telefones);
 
 /// <summary>
 /// Telefone normalizado pela RN5.
+///
+/// Rotulo e o tipo do cadastro ("Celular", "Comercial", "Residencial") ou null
+/// para os tipos cujo significado nao esta confirmado — ver
+/// <see cref="TiposTelefone"/>.
+///
 /// E164 so vem preenchido quando Whatsapp e true.
 /// </summary>
 public sealed record TelefoneDto(
     string Exibicao,
     string? E164,
     string Tipo,
-    bool Whatsapp);
+    bool Whatsapp,
+    string? Rotulo = null);

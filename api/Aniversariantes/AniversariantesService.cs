@@ -9,9 +9,9 @@ public sealed partial class AniversariantesService(IAniversarianteRepository rep
         var hoje = DataReferencia.Hoje(agora);
         var rows = await repositorio.BuscarDoDiaAsync(hoje, DataReferencia.ParesAniversario(hoje), ct);
 
-        // Ordenacao alfabetica ja vem do SQL; reordenar aqui garante o
-        // criterio de cultura pt-BR para acentos.
+        // A query devolve uma linha por telefone; aqui volta a ser uma por pessoa.
         var pessoas = rows
+            .GroupBy(r => r.CodUsuario, StringComparer.Ordinal)
             .Select(Montar)
             .OrderBy(p => p.Nome, StringComparer.CurrentCulture)
             .ToList();
@@ -19,26 +19,52 @@ public sealed partial class AniversariantesService(IAniversarianteRepository rep
         return new PainelDto(hoje.ToString("yyyy-MM-dd"), pessoas);
     }
 
-    private static PessoaDeLojaDto Montar(AniversarianteRow row) =>
-        new(
-            Nome: Limpar(row.Nome) ?? string.Empty,
-            Cargos: Limpar(row.Cargos),
-            Lojas: Limpar(row.Lojas),
-            Telefone: EscolherTelefone(row));
+    private static PessoaDeLojaDto Montar(IGrouping<string, AniversarianteRow> grupo)
+    {
+        var primeira = grupo.First();
+
+        return new PessoaDeLojaDto(
+            Nome: Limpar(primeira.Nome) ?? string.Empty,
+            Cargos: Limpar(primeira.Cargos),
+            Lojas: Limpar(primeira.Lojas),
+            Telefones: Telefones(grupo));
+    }
 
     /// <summary>
-    /// RN5 — precedencia celular (1), comercial (2), residencial (3).
+    /// Todos os telefones da pessoa, nao apenas um.
     ///
-    /// A queda para o proximo so acontece quando o anterior NAO normaliza: um
-    /// slot preenchido com lixo nao deve esconder um numero bom no slot
-    /// seguinte. Por isso os tres vem crus do banco, em vez de um TOP 1 no SQL.
+    /// A RN5 original elegia um unico numero por precedencia (celular, depois
+    /// comercial, depois residencial). Na pratica isso escondia contato: 35
+    /// pessoas da populacao tem mais de um celular e 81 tem mais de um
+    /// comercial. Agora a precedencia define apenas a ORDEM de exibicao.
     ///
-    /// C7 — sem nenhum telefone, devolve null e o card omite a area de contato.
+    /// A ordem vem do SQL (Cod_Tipo_Telefone, Cod_Telefone); aqui so
+    /// normalizamos e removemos repetidos.
+    ///
+    /// C7 — sem nenhum telefone, a lista fica vazia e o card omite a area de
+    /// contato.
     /// </summary>
-    private static TelefoneDto? EscolherTelefone(AniversarianteRow row) =>
-        TelefoneNormalizer.Normalizar(row.DddCelular, row.Celular)
-        ?? TelefoneNormalizer.Normalizar(row.DddComercial, row.Comercial)
-        ?? TelefoneNormalizer.Normalizar(row.DddResidencial, row.Residencial);
+    private static IReadOnlyList<TelefoneDto> Telefones(IEnumerable<AniversarianteRow> rows)
+    {
+        var vistos = new HashSet<string>(StringComparer.Ordinal);
+        var telefones = new List<TelefoneDto>();
+
+        foreach (var row in rows)
+        {
+            var telefone = TelefoneNormalizer.Normalizar(row.Ddd, row.Telefone);
+            if (telefone is null) continue;
+
+            // O mesmo numero costuma estar cadastrado em mais de um tipo — a
+            // base tem casos de celular e comercial identicos. Exibir duas
+            // vezes e so ruido.
+            var chave = telefone.E164 ?? telefone.Exibicao;
+            if (!vistos.Add(chave)) continue;
+
+            telefones.Add(telefone with { Rotulo = TiposTelefone.Rotulo(row.CodTipoTelefone) });
+        }
+
+        return telefones;
+    }
 
     /// <summary>
     /// Normaliza espacos vindos do cadastro legado. O cargo 475 esta gravado

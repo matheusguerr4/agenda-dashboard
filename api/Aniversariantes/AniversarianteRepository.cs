@@ -9,10 +9,18 @@ public sealed class AniversarianteRepository(SagConnection sagConnection) : IAni
     //  exatamente o numero registrado na SPEC. 303 sobrevivem ao filtro de
     //  idade da RN3.
     //
-    //  Uma linha por PESSOA: cargos e lojas sao agregados em subconsulta
-    //  correlacionada. A alternativa — join e agrupamento em C# — produzia
-    //  produto cartesiano, porque cargo (casashopping10) e loja (Apl_Cad) nao
-    //  tem par entre si: 2 cargos em 3 lojas davam 6 linhas.
+    //  Uma linha por TELEFONE da pessoa. Cargos e lojas seguem agregados em
+    //  subconsulta — se virassem join, voltaria o produto cartesiano, porque
+    //  cargo (casashopping10) e loja (Apl_Cad) nao tem par entre si.
+    //  Multiplicar so por telefone e barato: 0,83 pessoa/dia.
+    //
+    //  ⚠️ NAO VOLTAR PARA MAX(CASE WHEN Cod_Tipo_Telefone = N ...).
+    //  Aquele arranjo colapsava telefones do mesmo tipo e escondia numeros.
+    //  Medido na populacao do painel: 35 pessoas tem mais de um celular e 81
+    //  tem mais de um comercial. Nao e caso de borda.
+    //
+    //  Tambem nao ha mais filtro Cod_Tipo_Telefone IN (1,2,3): os tipos que
+    //  aparecem nesta populacao sao 1, 2, 3, 8, 9 e 99.
     //
     //  ⚠️ STRING_AGG NAO FUNCIONA AQUI. O motor e SQL Server 2019, mas o banco
     //  casashopping10 e legado e esta num nivel de compatibilidade antigo, em
@@ -90,24 +98,15 @@ public sealed class AniversarianteRepository(SagConnection sagConnection) : IAni
                 FOR XML PATH(''), TYPE
             ).value('.', 'nvarchar(max)'), 1, 3, '') AS Lojas,
 
-            tel.DddCelular,     tel.Celular,
-            tel.DddComercial,   tel.Comercial,
-            tel.DddResidencial, tel.Residencial
+            -- Uma linha por TELEFONE. Cargos e lojas repetem; o service reagrupa.
+            tel.Cod_Tipo_Telefone AS CodTipoTelefone,
+            tel.Txt_DDD           AS Ddd,
+            tel.Txt_Telefone      AS Telefone
 
         FROM casashopping10.dbo.BNP_USUARIO pessoa
 
-        OUTER APPLY (
-            SELECT
-                MAX(CASE WHEN t.Cod_Tipo_Telefone = 1 THEN t.Txt_DDD      END) AS DddCelular,
-                MAX(CASE WHEN t.Cod_Tipo_Telefone = 1 THEN t.Txt_Telefone END) AS Celular,
-                MAX(CASE WHEN t.Cod_Tipo_Telefone = 2 THEN t.Txt_DDD      END) AS DddComercial,
-                MAX(CASE WHEN t.Cod_Tipo_Telefone = 2 THEN t.Txt_Telefone END) AS Comercial,
-                MAX(CASE WHEN t.Cod_Tipo_Telefone = 3 THEN t.Txt_DDD      END) AS DddResidencial,
-                MAX(CASE WHEN t.Cod_Tipo_Telefone = 3 THEN t.Txt_Telefone END) AS Residencial
-            FROM casashopping10.dbo.BNP_USUARIOS_TELEFONES t
-            WHERE t.Cod_Usuario       = pessoa.COD_USUARIO
-              AND t.Cod_Tipo_Telefone IN (1, 2, 3)
-        ) tel
+        LEFT JOIN casashopping10.dbo.BNP_USUARIOS_TELEFONES tel
+               ON tel.Cod_Usuario = pessoa.COD_USUARIO
 
         WHERE pessoa.FLAG_CAD = 1
           AND pessoa.Data_nascimento IS NOT NULL
@@ -133,7 +132,7 @@ public sealed class AniversarianteRepository(SagConnection sagConnection) : IAni
                  AND DAY(pessoa.Data_nascimento)   = @Dia2)
               )
           AND DATEDIFF(YEAR, pessoa.Data_nascimento, @Hoje) BETWEEN 16 AND 100
-        ORDER BY pessoa.NOME
+        ORDER BY pessoa.NOME, tel.Cod_Tipo_Telefone, tel.Cod_Telefone
         """;
 
     public async Task<IReadOnlyList<AniversarianteRow>> BuscarDoDiaAsync(
