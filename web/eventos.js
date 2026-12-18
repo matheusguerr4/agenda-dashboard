@@ -241,44 +241,33 @@ function avisar(mensagem) {
 /*
  * Baixa o .xlsx e devolve as linhas da tabela.
  *
- * Duas requisicoes de proposito, em vez de uma a /content:
+ * GET /content responde 302 para um host de armazenamento que NAO aceita o
+ * Authorization do Graph. Isso e seguro no browser: a especificacao do Fetch
+ * manda descartar o cabecalho Authorization em redirect CROSS-ORIGIN, e
+ * graph.microsoft.com -> *.sharepoint.com e cross-origin. O cabecalho nao
+ * chega no destino.
  *
- *   1. metadados, pedindo so @microsoft.graph.downloadUrl
- *   2. GET nessa URL, SEM cabecalho Authorization
- *
- * /content responde 302 para um host de armazenamento que nao aceita o
- * Authorization do Graph. Deixar o fetch seguir o redirect carregando o
- * cabecalho da erro de CORS em alguns casos e e dificil de diagnosticar, porque
- * o sintoma aparece no redirect e nao na chamada original. A downloadUrl ja vem
- * pre-autenticada e e o padrao recomendado para SPA.
+ * A primeira versao evitava esse redirect pedindo @microsoft.graph.downloadUrl
+ * nos metadados e baixando de la. Falhou em producao em 18/12/2026: a anotacao
+ * simplesmente nao veio na resposta — ela e instavel quando combinada com
+ * outras propriedades no $select. Uma requisicao a menos e uma dependencia a
+ * menos.
  */
 async function baixarLinhas(token) {
-  const metadados = await fetch(
-    `${GRAPH_BASE}/drives/${CALENDARIO.driveId}/items/${CALENDARIO.itemId}` +
-      `?$select=id,name,size,@microsoft.graph.downloadUrl`,
+  const resposta = await fetch(
+    `${GRAPH_BASE}/drives/${CALENDARIO.driveId}/items/${CALENDARIO.itemId}/content`,
     { headers: { Authorization: `Bearer ${token}` } }
   );
 
-  if (metadados.status === 404 || metadados.status === 410) {
+  if (resposta.status === 404 || resposta.status === 410) {
     // Diagnostico especifico: o sintoma de arquivo movido e identico ao de
     // "nao ha eventos hoje".
-    throw new Error(`Planilha nao encontrada (${metadados.status}).`);
+    throw new Error(`Planilha nao encontrada (${resposta.status}).`);
   }
 
-  if (!metadados.ok) throw new Error(`Graph respondeu ${metadados.status}`);
+  if (!resposta.ok) throw new Error(`Graph respondeu ${resposta.status}`);
 
-  const item = await metadados.json();
-  const urlDownload = item['@microsoft.graph.downloadUrl'];
-
-  if (!urlDownload) {
-    throw new Error('O Graph nao devolveu downloadUrl para a planilha.');
-  }
-
-  // Sem Authorization: a URL ja e pre-autenticada e tem validade curta.
-  const conteudo = await fetch(urlDownload);
-  if (!conteudo.ok) throw new Error(`Download da planilha respondeu ${conteudo.status}`);
-
-  const { linhas } = await lerTabela(await conteudo.arrayBuffer(), CALENDARIO.tabela);
+  const { linhas } = await lerTabela(await resposta.arrayBuffer(), CALENDARIO.tabela);
   return linhas;
 }
 

@@ -46,12 +46,16 @@ Graph, com o token **delegado** da própria pessoa:
 Browser (MSAL.js)
    ↓ access token de audiência Graph, escopo delegado Files.Read.All
 graph.microsoft.com
-   GET /drives/{driveId}/items/{itemId}?$select=@microsoft.graph.downloadUrl
-   ↓
-GET {downloadUrl}   (sem Authorization — já vem pré-autenticada)
-   ↓
+   GET /drives/{driveId}/items/{itemId}/content
+   ↓ 302 para o host de armazenamento (o browser descarta o Authorization,
+     porque o redirect é cross-origin)
 .xlsx → planilha.js → linhas da tabela CadastroEventos
 ```
+
+> Uma versão anterior pedia `@microsoft.graph.downloadUrl` nos metadados para
+> evitar o redirect. **Falhou em produção em 18/12/2026**: a anotação não veio
+> na resposta — ela é instável quando combinada com outras propriedades no
+> `$select`. O `/content` direto não tem essa dependência.
 
 Não se usa a **API de workbook do Excel**, que seria mais direta: a referência de
 [List rows](https://learn.microsoft.com/en-us/graph/api/table-list-rows?view=graph-rest-1.0)
