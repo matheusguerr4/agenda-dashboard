@@ -94,10 +94,14 @@ Passo a passo de infra (SG, VPC, authorizer, Entra):
 O painel lista nome, cargo(s), loja(s), telefone e as ações de Ligar/WhatsApp
 de quem faz aniversário hoje, entre as pessoas de loja.
 
-Acima dos aniversariantes, a seção **Eventos de hoje** lista as ações vigentes
-do calendário da empresa (`Início ≤ hoje ≤ Fim`), sem as canceladas, cada uma
-marcada como *começa hoje*, *termina hoje* ou *em andamento*. As duas seções
-carregam de forma independente: uma falhar não apaga a outra.
+Acima dela, a seção **Eventos de hoje** lista as ações vigentes do calendário da
+empresa (`Início ≤ hoje ≤ Fim`), sem as canceladas, cada uma marcada como
+*começa hoje*, *termina hoje* ou *em andamento*. As duas seções carregam de
+forma independente: uma falhar não apaga a outra.
+
+As duas são `<details>` nativos — abrem e fecham no clique, funcionam por
+teclado e a escolha fica no `localStorage`. O cabeçalho saúda pelo primeiro
+nome da conta logada, com `Olá` sozinho quando o `displayName` não vem.
 
 Publicado em **https://aniversarios.casashopping.com** (e no domínio do Amplify
 como reserva). Acesso por conta Microsoft da organização.

@@ -169,6 +169,21 @@ function semPermissaoDeCalendario() {
   return erro;
 }
 
+/*
+ * Primeiro nome de quem esta logado, para a saudacao. Null quando a conta ainda
+ * nao resolveu ou nao tem displayName — nesse caso a saudacao fica so "Ola".
+ *
+ * Alguns tenants gravam o displayName como "SOBRENOME, Nome": por isso o trecho
+ * depois da virgula tem precedencia, senao a saudacao viraria "Ola, SOBRENOME,".
+ */
+function primeiroNome() {
+  const nome = _msalApp?.getActiveAccount?.()?.name?.trim();
+  if (!nome) return null;
+
+  const base = nome.includes(',') ? nome.split(',').pop() : nome;
+  return base.trim().split(/\s+/)[0] || null;
+}
+
 /** GET autenticado no painel. Devolve o PainelDto da API. */
 async function buscarAniversariantes() {
   const account = await garantirConta();

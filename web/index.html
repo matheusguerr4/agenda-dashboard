@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aniversariantes — Pessoas de Loja</title>
+  <title>Painel do Dia</title>
   <link rel="icon" type="image/png" href="favicon.png" />
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -47,13 +47,41 @@
       overflow: hidden;
     }
 
+    /* O cabecalho e o <summary> do <details>: clicar abre e fecha a secao.
+       display:flex ja remove o marcador nativo na maioria dos navegadores; o
+       list-style e a regra ::-webkit-details-marker cobrem o resto. */
     .section-header {
       display: flex;
       align-items: center;
       gap: 0.6rem;
       padding: 1.2rem 1.5rem;
       border-bottom: 1px solid #f3f4f6;
+      cursor: pointer;
+      user-select: none;
+      list-style: none;
     }
+
+    .section-header::-webkit-details-marker { display: none; }
+
+    .section-header:hover { background: #fafafa; }
+
+    /* Foco visivel para quem navega por teclado — <summary> e focavel. */
+    .section-header:focus-visible {
+      outline: 2px solid #2563eb;
+      outline-offset: -2px;
+    }
+
+    /* Fechada nao ha conteudo abaixo: a divisoria viraria um risco solto. */
+    .section:not([open]) .section-header { border-bottom: none; }
+
+    .chevron {
+      color: #9ca3af;
+      font-size: 0.85rem;
+      line-height: 1;
+      transition: transform .15s ease;
+    }
+
+    .section[open] .chevron { transform: rotate(180deg); }
 
     .section-header .icon { font-size: 1.4rem; }
 
@@ -277,34 +305,36 @@
 </head>
 <body>
   <header>
-    <h1>Aniversariantes</h1>
+    <h1 id="saudacao">Olá</h1>
     <p id="subtitulo">Carregando…</p>
   </header>
 
   <main>
     <!-- Eventos vem acima dos aniversariantes: e a informacao que muda o dia
          de quem abre o painel. -->
-    <section class="section">
-      <div class="section-header">
+    <details class="section" id="sec-eventos" open>
+      <summary class="section-header">
         <span class="icon">📅</span>
         <h2>Eventos de hoje</h2>
         <span class="badge" id="eventos-badge">—</span>
-      </div>
+        <span class="chevron" aria-hidden="true">▾</span>
+      </summary>
       <div id="eventos-lista">
         <div class="state-msg loading">Carregando o calendário…</div>
       </div>
-    </section>
+    </details>
 
-    <section class="section">
-      <div class="section-header">
+    <details class="section" id="sec-aniversariantes" open>
+      <summary class="section-header">
         <span class="icon">🎂</span>
-        <h2>Pessoas de Loja</h2>
+        <h2>Aniversariantes lojistas</h2>
         <span class="badge" id="badge">—</span>
-      </div>
+        <span class="chevron" aria-hidden="true">▾</span>
+      </summary>
       <div id="lista">
         <div class="state-msg loading">Autenticando…</div>
       </div>
-    </section>
+    </details>
   </main>
 
   <!--
@@ -332,6 +362,35 @@
     const subtitulo = document.getElementById('subtitulo');
     const listaEventos = document.getElementById('eventos-lista');
     const badgeEventos = document.getElementById('eventos-badge');
+    const saudacao = document.getElementById('saudacao');
+
+    /*
+     * Abre e fecha e so o <details> nativo — sem JS, funciona por teclado e nao
+     * tem estado para manter. O unico JS aqui e lembrar a escolha: sem isso ela
+     * se perderia a cada recarga, que e justamente o oposto de dar controle.
+     *
+     * localStorage lanca em alguns modos de privacidade; falhar em lembrar nao
+     * pode derrubar o painel.
+     */
+    function lembrarSecoes() {
+      for (const id of ['sec-eventos', 'sec-aniversariantes']) {
+        const secao = document.getElementById(id);
+        const chave = `painel:${id}:aberta`;
+
+        try {
+          const salvo = localStorage.getItem(chave);
+          if (salvo !== null) secao.open = salvo === '1';
+        } catch (erro) {
+          console.warn('[painel] não foi possível ler a preferência da seção.', erro);
+        }
+
+        secao.addEventListener('toggle', () => {
+          try {
+            localStorage.setItem(chave, secao.open ? '1' : '0');
+          } catch { /* sem persistência, mas a seção abre e fecha normalmente */ }
+        });
+      }
+    }
 
     function escapar(texto) {
       const div = document.createElement('div');
@@ -543,12 +602,17 @@
 
       subtitulo.textContent = formatarDataLonga(hoje);
 
+      // Depois do resolverHoje: a essa altura garantirConta ja resolveu a conta.
+      const nome = primeiroNome();
+      if (nome) saudacao.textContent = `Olá, ${nome}`;
+
       await Promise.allSettled([
         secaoEventos(pLinhas, hoje),
         secaoAniversariantes(pPainel),
       ]);
     }
 
+    lembrarSecoes();
     carregar();
   </script>
 </body>
